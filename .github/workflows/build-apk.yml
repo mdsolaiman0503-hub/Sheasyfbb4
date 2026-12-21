@@ -19,7 +19,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Auto-extract zip if uploaded directly
+      - name: Auto-extract zip & patch dependencies
         run: |
           if [ ! -f "app/build.gradle" ]; then
             ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1 || true)
@@ -30,6 +30,18 @@ jobs:
               echo "ERROR: app/build.gradle not found!"
               exit 1
             fi
+          fi
+
+          # Enable AndroidX in gradle.properties
+          if grep -q "android.useAndroidX" gradle.properties; then
+            sed -i 's/android.useAndroidX=false/android.useAndroidX=true/g' gradle.properties
+          else
+            echo "android.useAndroidX=true" >> gradle.properties
+          fi
+
+          # Add required AppCompat & Material dependencies
+          if ! grep -q "com.google.android.material:material" app/build.gradle; then
+            sed -i "/dependencies {/a \    implementation 'androidx.appcompat:appcompat:1.7.0'\n    implementation 'com.google.android.material:material:1.12.0'" app/build.gradle
           fi
 
       - name: Set up JDK 17
