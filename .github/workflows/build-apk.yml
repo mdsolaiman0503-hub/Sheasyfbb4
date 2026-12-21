@@ -1,4 +1,4 @@
-name: Build SH EASY FB v2.4 APK
+name: Build SH EASY FB 3D Signed APK
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Signed Release APK
+    name: Build Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -25,7 +25,7 @@ jobs:
             ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1 || true)
             if [ -n "$ZIP_FILE" ]; then
               echo "Extracting $ZIP_FILE..."
-              unzip -o "$ZIP_FILE" -x ".github/*"
+              unzip -o "$ZIP_FILE"
             else
               echo "ERROR: app/build.gradle not found!"
               exit 1
@@ -38,20 +38,13 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Accept licenses & install Android 34 SDK
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 34 platform & build-tools
         run: |
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
-          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(command -v sdkmanager)"
-          fi
-          echo "Using sdkmanager: $SDKMANAGER"
-          set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
-          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0"
-          set -o pipefail
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
@@ -68,7 +61,15 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
           elif [ ! -f "app/release.keystore" ]; then
-            keytool -genkeypair -v -keystore app/release.keystore -alias "${KEY_ALIAS:-sheasyfb}" -keyalg RSA -keysize 2048 -validity 10000 -storepass "${KEYSTORE_PASSWORD:-sheasyfb123456}" -keypass "${KEY_PASSWORD:-sheasyfb123456}" -dname "CN=Developer Solaiman, O=SH EASY FB, C=BD"
+            keytool -genkeypair -v \
+              -keystore app/release.keystore \
+              -alias "${KEY_ALIAS:-sheasyfb}" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "${KEYSTORE_PASSWORD:-sheasyfb123456}" \
+              -keypass "${KEY_PASSWORD:-sheasyfb123456}" \
+              -dname "CN=Developer Solaiman, O=SH EASY FB, C=BD"
           fi
 
       - name: Build Signed Release APK
@@ -80,16 +81,14 @@ jobs:
 
       - name: Copy & inspect APK size
         run: |
-          cp app/build/outputs/apk/release/app-release.apk SH-EASY-FB-v2.4.apk
-          ls -lh SH-EASY-FB-v2.4.apk
-          echo "### SH EASY FB v2.4 Built Successfully" >> "$GITHUB_STEP_SUMMARY"
-          echo "- File: SH-EASY-FB-v2.4.apk" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Size: $(du -h SH-EASY-FB-v2.4.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+          cp app/build/outputs/apk/release/app-release.apk SH-EASY-FB-3D-Release.apk
+          ls -lh SH-EASY-FB-3D-Release.apk
 
       - name: Upload Signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: SH-EASY-FB-v2.4-APK
-          path: SH-EASY-FB-v2.4.apk
+          name: SH-EASY-FB-3D-APK
+          path: SH-EASY-FB-3D-Release.apk
           if-no-files-found: error
           retention-days: 30
+ 
