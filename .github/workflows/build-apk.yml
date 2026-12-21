@@ -1,0 +1,86 @@
+name: Build SH EASY FB v2.4 APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Signed Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Auto-extract zip if uploaded directly
+        run: |
+          if [ ! -f "app/build.gradle" ]; then
+            ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1 || true)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Extracting $ZIP_FILE..."
+              unzip -o "$ZIP_FILE"
+            else
+              echo "ERROR: app/build.gradle not found!"
+              exit 1
+            fi
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 34 platform & build-tools
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Prepare Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+          elif [ ! -f "app/release.keystore" ]; then
+            keytool -genkeypair -v -keystore app/release.keystore -alias "${KEY_ALIAS:-sheasyfb}" -keyalg RSA -keysize 2048 -validity 10000 -storepass "${KEYSTORE_PASSWORD:-sheasyfb123456}" -keypass "${KEY_PASSWORD:-sheasyfb123456}" -dname "CN=Developer Solaiman, O=SH EASY FB, C=BD"
+          fi
+
+      - name: Build Signed Release APK
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --stacktrace --no-daemon
+
+      - name: Copy & inspect APK size
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk SH-EASY-FB-v2.4.apk
+          ls -lh SH-EASY-FB-v2.4.apk
+          echo "### SH EASY FB v2.4 Built Successfully" >> "$GITHUB_STEP_SUMMARY"
+          echo "- File: SH-EASY-FB-v2.4.apk" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Size: $(du -h SH-EASY-FB-v2.4.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Signed Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SH-EASY-FB-v2.4-APK
+          path: SH-EASY-FB-v2.4.apk
+          if-no-files-found: error
+          retention-days: 30
